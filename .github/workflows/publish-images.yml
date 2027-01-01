@@ -1,0 +1,78 @@
+name: Build SourceFerry images
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build Linux x86-64 images
+        id: build
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v0.0.0' }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Use a release tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          version=${RELEASE_TAG#v}
+          namespace="ghcr.io/${REPOSITORY_OWNER,,}/sourceferry"
+
+          for component in gateway crawler; do
+            context=$(mktemp -d "$RUNNER_TEMP/sourceferry-${component}.XXXXXX")
+            cp -a "$component/." "$context/"
+            mkdir -p "$context/licenses/third_party"
+            cp LICENSE THIRD_PARTY_NOTICES.md "$context/licenses/"
+            cp third_party/*-LICENSE.txt "$context/licenses/third_party/"
+            printf '\n!licenses/\n!licenses/**\n' >> "$context/.dockerignore"
+            printf '\nCOPY licenses/ /usr/share/licenses/sourceferry/\n' >> "$context/Dockerfile"
+            docker build --platform linux/amd64 \
+              --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+              --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+              --label "org.opencontainers.image.version=$version" \
+              --tag "${namespace}-${component}:$version" "$context"
+          done
+          printf 'gateway=%s-gateway:%s\ncrawler=%s-crawler:%s\n' \
+            "$namespace" "$version" "$namespace" "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test release images
+        env:
+          GATEWAY_IMAGE: ${{ steps.build.outputs.gateway }}
+          CRAWLER_IMAGE: ${{ steps.build.outputs.crawler }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint python \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" -w /workspace "$GATEWAY_IMAGE" \
+            -B -m unittest discover -s tests -v
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
+            --shm-size 1g --entrypoint python -v "$GITHUB_WORKSPACE:/workspace:ro" "$CRAWLER_IMAGE" \
+            /workspace/integration/check_egress.py
+
+      - name: Push release images to GitHub Container Registry
+        if: github.event_name == 'release'
+        env:
+          GATEWAY_IMAGE: ${{ steps.build.outputs.gateway }}
+          CRAWLER_IMAGE: ${{ steps.build.outputs.crawler }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$GATEWAY_IMAGE"
+          docker push "$CRAWLER_IMAGE"

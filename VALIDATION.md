@@ -10,6 +10,12 @@ Ruff checks gateway, scripts, tests, and integration checks; mypy checks gateway
 
 Code/package CI builds the pinned gateway, runs the regressions, checks lint and types, builds the release ZIP, and repeats the regressions against the extracted release. The ZIP and checksum use readable file permissions when built by a container for a separate host user.
 
+## TrueNAS checks
+
+On January 1, 2027, the Custom App on TrueNAS 25.10.10 passed authenticated search and fetch before a host reboot. All three services used `restart: unless-stopped`. A separate workstation observed TrueNAS go offline and then received HTTP 200 from the gateway's `/ready` endpoint after boot without a manual app start.
+
+The Community catalog draft passed the TrueNAS port check and rendered with the default port and with the loopback test fixture. Both renders passed Docker Compose 2.38.1 validation. The [catalog release guide](https://github.com/HashForkTech/SourceFerry/blob/main/docs/TRUENAS-CATALOG.md) covers the remaining live deployment test with the registry images.
+
 ## Reproducing verification
 
 Use [CONTRIBUTING.md](CONTRIBUTING.md) for offline tests, native Windows fixtures, browser egress checks, packaging, and quality-check commands.
