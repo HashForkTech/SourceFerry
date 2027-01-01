@@ -6,7 +6,7 @@ The [catalog definition](../truenas/catalog/sourceferry) targets TrueNAS 25.10 o
 
 ## Release and verify the images
 
-1. Publish a GitHub release tagged `v0.1.0` from the revision containing the deployment changes. The [image workflow](../.github/workflows/publish-images.yml) builds and tests the images and pushes them to GHCR. Running the workflow manually builds and tests the images without pushing them.
+1. Publish a GitHub release tagged `v0.1.0` from the revision containing the deployment changes. The [image workflow](../.github/workflows/publish-images.yml) builds and tests the images and pushes them to GHCR. Run the workflow manually with a blank release tag for a build-only check. To retry a failed image upload, run it manually with the published release tag.
 2. Set both GHCR packages to public on first publication. Verify anonymous pulls of `ghcr.io/hashforktech/sourceferry-gateway:0.1.0` and `ghcr.io/hashforktech/sourceferry-crawler:0.1.0`. In `ix_values.yaml`, append each published digest to its tag using `0.1.0@sha256:<digest>`. Keep `app_version` aligned with the upstream release. [GitHub Container Registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 3. Copy `truenas/catalog/sourceferry` into `ix-dev/community/sourceferry` in a checkout of [truenas/apps](https://github.com/truenas/apps). Recheck the latest library version and port availability before submission. Run the upstream tests from that checkout with Docker installed and running:
 

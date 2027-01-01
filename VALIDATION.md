@@ -14,7 +14,7 @@ Code/package CI builds the pinned gateway, runs the regressions, checks lint and
 
 On January 1, 2027, the Custom App on TrueNAS 25.10.10 passed authenticated search and fetch before a host reboot. All three services used `restart: unless-stopped`. A separate workstation observed TrueNAS go offline and then received HTTP 200 from the gateway's `/ready` endpoint after boot without a manual app start.
 
-The Community catalog draft passed the TrueNAS port check and rendered with the default port and with the loopback test fixture. Both renders passed Docker Compose 2.38.1 validation. The [catalog release guide](https://github.com/HashForkTech/SourceFerry/blob/main/docs/TRUENAS-CATALOG.md) covers the remaining live deployment test with the registry images.
+The Community catalog draft passed the TrueNAS port check and rendered with the default port and with the loopback test fixture. Both renders passed Docker Compose 2.38.1 validation with the published image digests. The `v0.1.0` release image workflow passed the gateway regression and crawler egress tests, and GHCR served both Linux x86-64 manifests anonymously. The [catalog release guide](https://github.com/HashForkTech/SourceFerry/blob/main/docs/TRUENAS-CATALOG.md) covers the remaining live deployment test with the registry images.
 
 ## Reproducing verification
 
