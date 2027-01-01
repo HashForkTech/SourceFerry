@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published stable release to retry, or leave blank for a build-only check
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -20,11 +25,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.release_tag || github.ref }}
+
+      - name: Verify the release for a manual publish retry
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Use a release tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')" = true
 
       - name: Build Linux x86-64 images
         id: build
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v0.0.0' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || 'v0.0.0' }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
@@ -45,7 +65,7 @@ jobs:
             printf '\nCOPY licenses/ /usr/share/licenses/sourceferry/\n' >> "$context/Dockerfile"
             docker build --platform linux/amd64 \
               --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-              --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+              --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
               --label "org.opencontainers.image.version=$version" \
               --tag "${namespace}-${component}:$version" "$context"
           done
@@ -66,7 +86,7 @@ jobs:
             /workspace/integration/check_egress.py
 
       - name: Push release images to GitHub Container Registry
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.release_tag != ''
         env:
           GATEWAY_IMAGE: ${{ steps.build.outputs.gateway }}
           CRAWLER_IMAGE: ${{ steps.build.outputs.crawler }}
@@ -74,5 +94,5 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$GATEWAY_IMAGE"
-          docker push "$CRAWLER_IMAGE"
+          docker push --platform linux/amd64 "$GATEWAY_IMAGE"
+          docker push --platform linux/amd64 "$CRAWLER_IMAGE"
